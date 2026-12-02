@@ -85,9 +85,10 @@ export async function createForm(navigationState = {}) {
 
 	// Container principal avec CSS Grid
 	const gridContainer = document.createElement("div");
+	gridContainer.classList.add("input-selection-layout");
+	if (study) gridContainer.classList.add("input-selection-study");
 	gridContainer.style.cssText = `
         display: grid;
-        grid-template-columns: ${study ? "1fr" : "200px 1fr"};
         gap: 20px;
         padding: 20px;
         background-color: #f5f5f5;
@@ -677,51 +678,47 @@ function createExistingFilesForm(navigationState = {}) {
 // Fonction helper pour créer la section upload (votre code existant)
 function createUploadSection() {
 	const uploadSection = document.createElement("div");
-	uploadSection.setAttribute("id", "file-upload-form");
-	uploadSection.style.display = "flex";
-	uploadSection.style.gap = "20px";
+	uploadSection.classList.add("local-upload-layout");
 
-	// Container pour le formulaire (partie gauche)
 	const formContainer = document.createElement("div");
-	formContainer.style.flex = "1";
+	formContainer.classList.add("local-upload-main");
 
-	// Container pour l'aide (partie droite)
-	const helpContainer = document.createElement("div");
-	helpContainer.style.flex = "0 0 600px"; // Largeur fixe de 400px
-	helpContainer.style.padding = "15px";
-	helpContainer.style.backgroundColor = "#f8f9fa";
-	helpContainer.style.borderRadius = "5px";
-	helpContainer.style.border = "1px solid #dee2e6";
-	helpContainer.style.maxHeight = "300px"; // Hauteur maximale
-	helpContainer.style.overflowY = "auto"; // Scroll si le contenu dépasse
+	const helpContainer = document.createElement("aside");
+	helpContainer.classList.add("local-upload-help");
+	helpContainer.setAttribute("aria-labelledby", "local-upload-help-title");
+	const helpContent = document.createElement("div");
+	helpContent.classList.add("local-upload-help-content");
+	helpContent.tabIndex = 0;
+	helpContent.setAttribute("aria-label", "File requirements and examples");
+	helpContainer.appendChild(helpContent);
 
 	// Contenu de l'aide
-	helpContainer.innerHTML = `
-        <h5>File Requirements</h5>
-        <div style="margin-top: 15px;">
+	helpContent.innerHTML = `
+        <h5 id="local-upload-help-title">File Requirements</h5>
+        <div>
             <h6>SyRI output files (.out)</h6>
-            <ul style="padding-left: 20px;">
-                <li>Files must be in SyRI output format. <a href="https://schneebergerlab.github.io/syri/fileformat.html" target="_blank">See the SyRI documentation</a></li>
+            <ul>
+                <li>Files must be in SyRI output format. <a href="https://schneebergerlab.github.io/syri/fileformat.html" target="_blank" rel="noopener noreferrer">See the SyRI documentation</a></li>
                 <li>The file names should follow the pattern: <strong>ref-genome_query-genome.out</strong></li>
                 <li>A misnamed file is checked before loading: a single comparison uses reference/query; batches let you enter the genome names.</li>
                 <li>Files can be chained for multiple genome comparisons (chain mode), or you can upload all possible pairs (all vs all mode).</li>
             </ul>
 
-            <div style="margin: 15px 0; padding: 10px; background-color: #fff; border-radius: 4px;">
-                <strong>Example of file chain for 3 genomes :</strong>
-                <ul style="padding-left: 20px;">
+            <div class="local-upload-help-example">
+                <strong>Example chain for 4 genomes:</strong>
+                <ul>
                     <li>A-thaliana_C-rubella.out</li>
                     <li>C-rubella_B-rapa.out</li>
                     <li>B-rapa_O-sativa.out</li>
                 </ul>
-                <p style="margin-top: 10px; font-size: 0.9em; color: #666;">
+                <p>
                     This will create a visualization chain: A-thaliana → C-rubella → B-rapa → O-sativa
                 </p>
             </div>
-            <div style="margin: 15px 0; padding: 10px; background-color: #fff; border-radius: 4px;">
-                <strong>Example of all vs all for 3 genomes:</strong>
-                <div style="display: flex; gap: 30px;">
-                    <ul style="padding-left: 20px; margin:0;">
+            <div class="local-upload-help-example">
+                <strong>All vs all for 4 genomes:</strong>
+                <div class="local-upload-help-pairs">
+                    <ul>
                         <li>A-thaliana_C-rubella.out</li>
                         <li>C-rubella_A-thaliana.out</li>
                         <li>A-thaliana_B-rapa.out</li>
@@ -729,7 +726,7 @@ function createUploadSection() {
                         <li>A-thaliana_O-sativa.out</li>
                         <li>O-sativa_A-thaliana.out</li>
                     </ul>
-                    <ul style="padding-left: 20px; margin:0;">
+                    <ul>
                         <li>C-rubella_B-rapa.out</li>
                         <li>B-rapa_C-rubella.out</li>
                         <li>C-rubella_O-sativa.out</li>
@@ -738,7 +735,7 @@ function createUploadSection() {
                         <li>O-sativa_B-rapa.out</li>
                     </ul>
                 </div>
-                <p style="margin-top: 10px; font-size: 0.9em; color: #666;">
+                <p>
                     If all possible pairs are detected, you will be asked to select the order of genomes for the visualization chain.
                 </p>
             </div>
@@ -748,12 +745,11 @@ function createUploadSection() {
 	// Container for the file inputs and legend
 	const inputContainer = document.createElement("div");
 	inputContainer.setAttribute("id", "input-container");
-	inputContainer.style.display = "flex";
-	inputContainer.style.justifyContent = "space-between";
-	inputContainer.style.alignItems = "flex-start";
+	inputContainer.classList.add("local-upload-input");
 
 	// Container for band files
 	const bandContainer = document.createElement("div");
+	bandContainer.classList.add("local-upload-files");
 
 	const bandH5 = document.createElement("h5");
 	bandH5.textContent = "Upload Syri output files";
@@ -772,12 +768,11 @@ function createUploadSection() {
 	customButton.type = "button";
 	customButton.classList.add("btn-simple");
 	customButton.textContent = "Select Files";
-	customButton.style.marginBottom = "10px";
 
 	// Div pour afficher les fichiers sélectionnés
 	const fileLabel = document.createElement("span");
 	fileLabel.textContent = "No files chosen";
-	fileLabel.style.marginLeft = "10px";
+	fileLabel.classList.add("local-upload-file-count");
 
 	// Event listener pour le bouton personnalisé
 	customButton.addEventListener("click", () => {
@@ -786,11 +781,12 @@ function createUploadSection() {
 
 	const uploadStatus = document.createElement("p");
 	uploadStatus.id = "local-upload-status";
+	uploadStatus.classList.add("local-upload-status");
 	uploadStatus.setAttribute("aria-live", "polite");
 	const repairPanel = document.createElement("div");
 	repairPanel.id = "out-name-repair";
 	repairPanel.hidden = true;
-	repairPanel.style.marginTop = "15px";
+	repairPanel.classList.add("upload-name-repair");
 
 	let originalFiles = [];
 	let preparedFiles = null;
@@ -845,29 +841,50 @@ function createUploadSection() {
 
 	function showNameRepair(files) {
 		repairPanel.hidden = false;
+		const warning = document.createElement("div");
+		warning.classList.add("upload-name-warning");
+		warning.setAttribute("role", "status");
+		const warningIcon = document.createElement("i");
+		warningIcon.className = "fas fa-exclamation-triangle";
+		warningIcon.setAttribute("aria-hidden", "true");
+		const warningText = document.createElement("div");
+		const warningTitle = document.createElement("h6");
+		warningTitle.textContent = "Genome names required";
 		const explanation = document.createElement("p");
 		explanation.textContent = "Some .out filenames do not identify their reference and query genomes. Their contents are valid. Enter the genome names for each file before continuing.";
-		repairPanel.appendChild(explanation);
+		warningText.append(warningTitle, explanation);
+		warning.append(warningIcon, warningText);
+		repairPanel.appendChild(warning);
 		const guidance = document.createElement("p");
+		guidance.id = "out-name-guidance";
+		guidance.classList.add("upload-name-guidance");
 		guidance.textContent = "Use letters, numbers, dots or hyphens. Use hyphens instead of spaces or underscores in compound names.";
 		repairPanel.appendChild(guidance);
 		if (hasAnnexes()) {
 			const note = document.createElement("p");
+			note.classList.add("upload-name-guidance");
 			note.textContent = annexNote;
 			repairPanel.appendChild(note);
 		}
 		const repairStatus = document.createElement("p");
 		repairStatus.setAttribute("aria-live", "polite");
+		repairStatus.id = "out-name-status";
+		repairStatus.classList.add("upload-name-status");
 		repairStatus.classList.add("text-danger");
 		const fieldsByFile = new Map();
 		files.forEach((file, index) => {
 			const row = document.createElement("fieldset");
-			row.classList.add("form-group");
+			row.classList.add("upload-name-card");
 			const legend = document.createElement("legend");
 			legend.textContent = file.name;
 			row.appendChild(legend);
+			const fieldsContainer = document.createElement("div");
+			fieldsContainer.classList.add("upload-name-fields");
+			row.appendChild(fieldsContainer);
 			const fields = {};
 			for (const [key, labelText] of [["reference", "Reference genome"], ["query", "Query genome"]]) {
+				const field = document.createElement("div");
+				field.classList.add("upload-name-field");
 				const label = document.createElement("label");
 				const input = document.createElement("input");
 				input.type = "text";
@@ -875,13 +892,17 @@ function createUploadSection() {
 				input.name = `${key}-${index}`;
 				input.value = key;
 				input.classList.add("form-control");
+				input.setAttribute("aria-describedby", "out-name-guidance out-name-status");
+				input.autocomplete = "off";
+				input.spellcheck = false;
 				label.htmlFor = input.id;
 				label.textContent = labelText;
 				input.addEventListener("input", () => {
 					invalidatePreparation();
 					repairStatus.textContent = "Apply names again before drawing.";
 				});
-				row.append(label, input);
+				field.append(label, input);
+				fieldsContainer.appendChild(field);
 				fields[key] = input;
 			}
 			fieldsByFile.set(file, fields);
@@ -889,7 +910,7 @@ function createUploadSection() {
 		});
 		const applyButton = document.createElement("button");
 		applyButton.type = "button";
-		applyButton.classList.add("btn-simple");
+		applyButton.classList.add("btn-simple", "upload-apply-names");
 		applyButton.textContent = "Apply names";
 		applyButton.addEventListener("click", async () => {
 			invalidatePreparation();
@@ -904,7 +925,10 @@ function createUploadSection() {
 				if (isCurrentSelection(currentSelection)) repairStatus.textContent = error.message;
 			}
 		});
-		repairPanel.append(applyButton, repairStatus);
+		const actions = document.createElement("div");
+		actions.classList.add("upload-name-actions");
+		actions.append(applyButton, repairStatus);
+		repairPanel.appendChild(actions);
 	}
 
 	bandInput.addEventListener("change", async () => {
@@ -968,10 +992,10 @@ function createUploadSection() {
 	});
 
 	bandContainer.appendChild(bandH5);
-	bandContainer.appendChild(document.createElement("br"));
-	bandContainer.appendChild(bandInput);
-	bandContainer.appendChild(customButton);
-	bandContainer.appendChild(fileLabel);
+	const filePicker = document.createElement("div");
+	filePicker.classList.add("local-upload-file-picker");
+	filePicker.append(bandInput, customButton, fileLabel);
+	bandContainer.appendChild(filePicker);
 
 	// Append containers to input container
 	inputContainer.appendChild(bandContainer);
@@ -1046,7 +1070,6 @@ function createUploadSection() {
 	formContainer.appendChild(chainDiv);
 	formContainer.appendChild(buttonContainer);
 
-	uploadSection.appendChild(document.createElement("br"));
 	uploadSection.appendChild(formContainer);
 	uploadSection.appendChild(helpContainer);
 

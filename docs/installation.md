@@ -48,6 +48,8 @@ docker run -d --name synflow -p 8080:80 -v  $(pwd)/config.json:/data/config.json
 
 Deploy the frontend assets from the same revision, including the `.mjs` modules. Misnamed `.out` support requires the updated `src/js/form.js`, `src/js/process.js` and `src/js/out-import.mjs`; updating only the parser does not enable filename correction.
 
+When changing `src/css/style.css`, refresh the content fingerprint in its `index.html` stylesheet link (`?v=…`) so browsers request the updated styles instead of reusing an older cached version.
+
 For Docker deployments, use an image containing the updated code and recreate the container with your existing configuration and data volumes. Restarting a container based on an older image does not install the new frontend. After deployment, reload the browser without cache. If filename correction is still missing, check the JavaScript files actually served by the site.
 
 ## Native Apache deployment on montmedy

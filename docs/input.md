@@ -106,11 +106,13 @@ Go to the **“Upload files”** tab.
 Comparison filenames normally identify the genomes as `reference_query.out`, in reference → query order.
 
 - **One misnamed `.out` file:** SynFlow checks its complete contents and, if valid, loads it as `reference_query.out` using the genome names `reference` and `query`. A warning explains the fallback; your original file on disk is unchanged.
-- **Several `.out` files:** each misnamed file is checked, then a form lets you enter its **Reference genome** and **Query genome**. Click **Apply names**, then select the genomes in the desired chain order before **Draw**. Correctly named files retain their names.
+- **Several `.out` files:** each misnamed file is checked and listed in its own comparison card under an orange notice. Enter its **Reference genome** and **Query genome**, then click **Apply names**. Select the genomes in the desired chain order before **Draw**. Correctly named files retain their names.
 
 Names entered in this form must be distinct and contain only letters, numbers, dots or hyphens; use hyphens instead of spaces or underscores in compound names. Duplicate comparison filenames are rejected, never overwritten. Invalid or unreadable misnamed files block the selection with an explanation (including the line number for invalid data).
 
 Optional BED, anchors and JBrowse mappings are not renamed or reassigned. They must match the chosen genome names: for the default names, use `reference.bed`, `query.bed` and `reference_query.anchors`.
+
+The **File Requirements** panel adapts to the form height; scroll inside it to read the examples. On narrow screens, the naming fields stack and the help moves below the form.
 
 ![Upload file](assets/add_files.gif "Upload file")
 
