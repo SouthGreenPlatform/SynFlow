@@ -9,9 +9,10 @@ import {
 } from "./process.js";
 import { updateFileMatrix } from "./matrix.js";
 import { logActivity, showNotification } from "./main.js";
+import { getOutGenomeNames, validateSyriOut, nameOutFiles } from "./out-import.mjs";
 //mode de chargement des fichiers
 export let fileUploadMode = ""; //  'remote' ou 'local'
-export let fileOrderMode = ""; //'allavsall' ou 'chain'
+export let fileOrderMode = ""; // 'allvsall', 'manual' ou 'chain'
 export let jbrowseLinks = {}; //liste des lien jbrowse pour les genome sélectionnés dans "existing files"
 export let anchorsFiles = [];
 export let bedFiles = [];
@@ -702,6 +703,7 @@ function createUploadSection() {
             <ul style="padding-left: 20px;">
                 <li>Files must be in SyRI output format. <a href="https://schneebergerlab.github.io/syri/fileformat.html" target="_blank">See the SyRI documentation</a></li>
                 <li>The file names should follow the pattern: <strong>ref-genome_query-genome.out</strong></li>
+                <li>A misnamed file is checked before loading: a single comparison uses reference/query; batches let you enter the genome names.</li>
                 <li>Files can be chained for multiple genome comparisons (chain mode), or you can upload all possible pairs (all vs all mode).</li>
             </ul>
 
@@ -782,63 +784,186 @@ function createUploadSection() {
 		bandInput.click();
 	});
 
-	// Mettre à jour le label quand des fichiers sont sélectionnés
+	const uploadStatus = document.createElement("p");
+	uploadStatus.id = "local-upload-status";
+	uploadStatus.setAttribute("aria-live", "polite");
+	const repairPanel = document.createElement("div");
+	repairPanel.id = "out-name-repair";
+	repairPanel.hidden = true;
+	repairPanel.style.marginTop = "15px";
+
+	let originalFiles = [];
+	let preparedFiles = null;
+	let validationResults = new Map();
+	let selectionId = 0;
+	let preparationId = 0;
+	const annexNote = "Optional BED and anchors files must match the chosen genome names.";
+	const isCurrentSelection = (id) => id === selectionId && uploadSection.isConnected;
+	const hasAnnexes = () => originalFiles.some((file) => /\.(bed|anchors|json)$/.test(file.name));
+
+	function invalidatePreparation() {
+		preparationId++;
+		preparedFiles = null;
+		submitButton.disabled = true;
+		selectedGenomes = [];
+		fileOrderMode = "";
+		genomeSelection.replaceChildren();
+		updateChainDiv();
+		updateFileMatrix([]);
+		bedFiles = [];
+		anchorsFiles = [];
+		jbrowseLinks = {};
+	}
+
+	async function prepareSelection(namesByFile, { manualOrder = false, warning = "" } = {}) {
+		const currentSelection = selectionId;
+		const currentPreparation = ++preparationId;
+		const files = nameOutFiles(originalFiles, namesByFile);
+		let links = {};
+		const jbrowseFile = files.find((file) => file.name.endsWith(".json"));
+		if (jbrowseFile) {
+			try {
+				const text = await jbrowseFile.text();
+				if (!isCurrentSelection(currentSelection) || currentPreparation !== preparationId) return;
+				links = JSON.parse(text);
+			} catch (error) {
+				if (!isCurrentSelection(currentSelection) || currentPreparation !== preparationId) return;
+				console.log("Error parsing jbrowse_link.json:", error);
+			}
+		}
+		if (!isCurrentSelection(currentSelection) || currentPreparation !== preparationId) return;
+		preparedFiles = files;
+		jbrowseLinks = links;
+		anchorsFiles = files.filter((file) => file.name.endsWith(".anchors"));
+		bedFiles = files.filter((file) => file.name.endsWith(".bed"));
+		updateFileList(files, { manualOrder });
+		updateFileMatrix(files);
+		uploadStatus.textContent = "";
+		submitButton.disabled = false;
+		if (warning) showNotification(warning, "warning");
+	}
+
+	function showNameRepair(files) {
+		repairPanel.hidden = false;
+		const explanation = document.createElement("p");
+		explanation.textContent = "Some .out filenames do not identify their reference and query genomes. Their contents are valid. Enter the genome names for each file before continuing.";
+		repairPanel.appendChild(explanation);
+		const guidance = document.createElement("p");
+		guidance.textContent = "Use letters, numbers, dots or hyphens. Use hyphens instead of spaces or underscores in compound names.";
+		repairPanel.appendChild(guidance);
+		if (hasAnnexes()) {
+			const note = document.createElement("p");
+			note.textContent = annexNote;
+			repairPanel.appendChild(note);
+		}
+		const repairStatus = document.createElement("p");
+		repairStatus.setAttribute("aria-live", "polite");
+		repairStatus.classList.add("text-danger");
+		const fieldsByFile = new Map();
+		files.forEach((file, index) => {
+			const row = document.createElement("fieldset");
+			row.classList.add("form-group");
+			const legend = document.createElement("legend");
+			legend.textContent = file.name;
+			row.appendChild(legend);
+			const fields = {};
+			for (const [key, labelText] of [["reference", "Reference genome"], ["query", "Query genome"]]) {
+				const label = document.createElement("label");
+				const input = document.createElement("input");
+				input.type = "text";
+				input.id = `out-${key}-${selectionId}-${index}`;
+				input.name = `${key}-${index}`;
+				input.value = key;
+				input.classList.add("form-control");
+				label.htmlFor = input.id;
+				label.textContent = labelText;
+				input.addEventListener("input", () => {
+					invalidatePreparation();
+					repairStatus.textContent = "Apply names again before drawing.";
+				});
+				row.append(label, input);
+				fields[key] = input;
+			}
+			fieldsByFile.set(file, fields);
+			repairPanel.appendChild(row);
+		});
+		const applyButton = document.createElement("button");
+		applyButton.type = "button";
+		applyButton.classList.add("btn-simple");
+		applyButton.textContent = "Apply names";
+		applyButton.addEventListener("click", async () => {
+			invalidatePreparation();
+			repairStatus.textContent = "";
+			const currentSelection = selectionId;
+			const names = new Map(Array.from(fieldsByFile, ([file, fields]) => [
+				file, { reference: fields.reference.value, query: fields.query.value },
+			]));
+			try {
+				await prepareSelection(names, { manualOrder: true });
+			} catch (error) {
+				if (isCurrentSelection(currentSelection)) repairStatus.textContent = error.message;
+			}
+		});
+		repairPanel.append(applyButton, repairStatus);
+	}
+
 	bandInput.addEventListener("change", async () => {
-		if (bandInput.files.length > 0) {
-			//compte chaque type de fichier
-			const fileCounts = {
-				out: 0,
-				bed: 0,
-				anchors: 0,
-				json: 0,
-			};
-			Array.from(bandInput.files).forEach((file) => {
-				const ext = file.name.split(".").pop();
-				if (fileCounts.hasOwnProperty(ext)) {
-					fileCounts[ext]++;
+		const currentSelection = ++selectionId;
+		originalFiles = Array.from(bandInput.files);
+		validationResults = new Map();
+		repairPanel.replaceChildren();
+		repairPanel.hidden = true;
+		invalidatePreparation();
+		const fileCounts = { out: 0, bed: 0, anchors: 0, json: 0 };
+		for (const file of originalFiles) {
+			const ext = file.name.split(".").pop();
+			if (Object.hasOwn(fileCounts, ext)) fileCounts[ext]++;
+		}
+		const details = Object.entries(fileCounts)
+			.filter(([, count]) => count > 0)
+			.map(([ext, count]) => `${count} ${ext} file(s)`);
+		fileLabel.textContent = originalFiles.length
+			? `${originalFiles.length} file(s) selected (${details.join(", ")})`
+			: "No files chosen";
+		const outFiles = originalFiles.filter((file) => file.name.endsWith(".out"));
+		if (!outFiles.length) {
+			uploadStatus.textContent = "Please select at least one .out file.";
+			return;
+		}
+		const misnamedFiles = outFiles.filter((file) => !getOutGenomeNames(file.name));
+		uploadStatus.textContent = misnamedFiles.length ? "Checking SyRI content..." : "";
+		for (const file of misnamedFiles) {
+			try {
+				if (!validationResults.has(file)) {
+					await validateSyriOut(file);
+					if (!isCurrentSelection(currentSelection)) return;
+					validationResults.set(file, true);
 				}
-			});
-
-			fileLabel.textContent = `${bandInput.files.length} file(s) selected`;
-			const details = [];
-			for (const [ext, count] of Object.entries(fileCounts)) {
-				if (count > 0) {
-					details.push(`${count} ${ext} file(s)`);
-				}
+			} catch (error) {
+				if (!isCurrentSelection(currentSelection)) return;
+				validationResults.set(file, error);
+				uploadStatus.textContent = `Cannot load "${file.name}": ${error.message}`;
+				return;
 			}
-			fileLabel.textContent += ` (${details.join(", ")})`;
-
-			// Chercher le fichier .json
-			const jbrowseFile = Array.from(bandInput.files).find((file) =>
-				file.name.endsWith(".json"),
-			);
-			if (jbrowseFile) {
-				try {
-					const text = await jbrowseFile.text();
-					jbrowseLinks = JSON.parse(text);
-				} catch (error) {
-					console.log("Error parsing jbrowse_link.json:", error);
-				}
-			}
-
-			//met les fichiers .anchors dans anchorsFiles
-			anchorsFiles = Array.from(bandInput.files).filter((file) =>
-				file.name.endsWith(".anchors"),
-			);
-			//met les fichiers .bed dans bedFiles
-			bedFiles = Array.from(bandInput.files).filter((file) =>
-				file.name.endsWith(".bed"),
-			);
-
-			//////////////////
-			//matrix
-			updateFileMatrix(bandInput.files);
-		} else {
-			fileLabel.textContent = "No files chosen";
-
-			//////////////////
-			//matrix
-			updateFileMatrix([]); // Supprime la matrice si aucun fichier
+		}
+		if (!isCurrentSelection(currentSelection)) return;
+		uploadStatus.textContent = "";
+		if (outFiles.length > 1 && misnamedFiles.length) {
+			showNameRepair(misnamedFiles);
+			return;
+		}
+		const names = new Map();
+		let warning = "";
+		if (misnamedFiles.length) {
+			const file = misnamedFiles[0];
+			names.set(file, { reference: "reference", query: "query" });
+			warning = `The file "${file.name}" does not follow the reference_query.out naming convention. Its content is valid. SynFlow will use "reference" and "query" as genome names (reference_query.out). Your original file is unchanged.`;
+			if (hasAnnexes()) warning += ` ${annexNote}`;
+		}
+		try {
+			await prepareSelection(names, { warning });
+		} catch (error) {
+			if (isCurrentSelection(currentSelection)) uploadStatus.textContent = error.message;
 		}
 	});
 
@@ -857,6 +982,8 @@ function createUploadSection() {
 	chainDiv.style.marginTop = "15px";
 	chainDiv.style.fontSize = "0.95em";
 	chainDiv.style.color = "#333";
+	const genomeSelection = document.createElement("div");
+	genomeSelection.id = "local-genome-selection";
 
 	// Submit button
 	const submitButton = document.createElement("button");
@@ -866,83 +993,45 @@ function createUploadSection() {
 	submitButton.setAttribute("id", "submit-local");
 	submitButton.style.marginLeft = "10px";
 	submitButton.textContent = "Draw";
+	submitButton.disabled = true;
 
 	submitButton.addEventListener("click", () => {
-		logActivity(
-			"Loading uploaded files for selected genomes: " +
-				selectedGenomes.join(", "),
-		);
+		if (!preparedFiles) return;
+		if (selectedGenomes.length < 2) {
+			chainDiv.textContent = "Please select at least 2 genomes to construct a chain.";
+			return;
+		}
+		const filesByName = new Map(preparedFiles.map((file) => [file.name, file]));
+		const neededFiles = [];
+		const missingFiles = [];
+		for (let i = 0; i < selectedGenomes.length - 1; i++) {
+			const fileName = `${selectedGenomes[i]}_${selectedGenomes[i + 1]}.out`;
+			if (filesByName.has(fileName)) neededFiles.push(fileName);
+			else missingFiles.push(fileName);
+		}
+		if (missingFiles.length) {
+			chainDiv.textContent = `Missing file(s): ${missingFiles.join(", ")}`;
+			return;
+		}
 
-		// Lance le spinner
+		logActivity("Loading uploaded files for selected genomes: " + selectedGenomes.join(", "));
 		const target = document.getElementById("spinner");
 		spinner.setStep("Loading files...", 10);
 		spinner.spin(target);
-
-		fileUploadMode = "local"; // Change mode to local for file upload
-
-		const visualizationContainer = document.getElementById("viz");
-		visualizationContainer.innerHTML = ""; // Efface le contenu existant
-
+		fileUploadMode = "local";
+		document.getElementById("viz").innerHTML = "";
 		d3.select("#info").html("");
-
 		d3.select("#viz").call(zoom);
-
-		// Ajoutez un groupe à l'intérieur de l'élément SVG pour contenir les éléments zoomables
 		d3.select("#viz").append("g").attr("id", "zoomGroup");
 
-		//si mode allavsall
-		//récupère la chaine choisi par l'utilisateur
-		if (fileOrderMode === "allvsall") {
-			if (selectedGenomes.length < 2) {
-				chainDiv.innerHTML =
-					'<span style="color:red;">Please select at least 2 genomes to construct a chain.</span>';
-				return;
-			}
-
-			// Nettoie les espaces autour des noms de fichiers
-			const files = document.getElementById("band-files").files;
-			const allFilesTrimmed = new Set(
-				Array.from(files).map((f) => f.name.trim()),
-			);
-			// Construit la liste des fichiers nécessaires pour la chaîne
-			const neededFiles = [];
-			let missingFiles = [];
-			for (let i = 0; i < selectedGenomes.length - 1; i++) {
-				const fileName = `${selectedGenomes[i]}_${selectedGenomes[i + 1]}.out`;
-				if (allFilesTrimmed.has(fileName)) {
-					neededFiles.push(fileName);
-				} else {
-					missingFiles.push(fileName);
-				}
-			}
-			// Affiche un message si des fichiers sont manquants
-			if (missingFiles.length > 0) {
-				chainDiv.innerHTML = `<span style="color:red;">Missing file(s) :<br>${missingFiles.join("<br>")}</span>`;
-				return;
-			}
-
-			// Récupère les objets File correspondant à neededFiles
-			const filesArray = Array.from(files);
-			const filesToSend = neededFiles.map((name) =>
-				filesArray.find((f) => f.name.trim() === name),
-			);
-
-			// Vérifie qu'on a bien tous les objets File
-			if (filesToSend.includes(undefined)) {
-				chainDiv.innerHTML = `<span style="color:red;">Internal error: some files not found.</span>`;
-				return;
-			}
+		if (fileOrderMode === "allvsall" || fileOrderMode === "manual") {
+			const filesToSend = neededFiles.map((name) => filesByName.get(name));
 			handleFileUpload(filesToSend, null, selectedGenomes, neededFiles);
 		} else {
-			//sinon charge comme avant a partir des fichiers.
-			const bandFiles = document.getElementById("band-files").files;
-			handleFileUpload(bandFiles, null, selectedGenomes);
+			handleFileUpload(preparedFiles, null, selectedGenomes);
 		}
 	});
 
-	bandInput.addEventListener("change", (event) => {
-		updateFileList(bandInput);
-	});
 
 	// Boutons
 	const buttonContainer = document.createElement("div");
@@ -951,6 +1040,9 @@ function createUploadSection() {
 
 	// Assemblage final
 	formContainer.appendChild(inputContainer);
+	formContainer.appendChild(uploadStatus);
+	formContainer.appendChild(repairPanel);
+	formContainer.appendChild(genomeSelection);
 	formContainer.appendChild(chainDiv);
 	formContainer.appendChild(buttonContainer);
 
@@ -1811,8 +1903,6 @@ export function createToolkitContainer() {
 		// 		const bandInput = document.getElementById("band-files");
 		// 		bandInput.files = bandDataTransfer.files;
 
-		// 		// Update the file lists
-		// 		updateFileList(bandInput);
 		// 	} catch (error) {
 		// 		console.error("Error fetching the file:", error);
 		// 	}
@@ -1822,24 +1912,31 @@ export function createToolkitContainer() {
 	return pageWrapper;
 }
 
-export function updateFileList(inputElement) {
+export function updateFileList(files, { manualOrder = false } = {}) {
 	//reinitialise la liste des genomes
 	selectedGenomes = [];
 	updateChainDiv();
+	const selectionContainer = document.getElementById("local-genome-selection");
+	selectionContainer.replaceChildren();
 
-	const files = inputElement.files;
 	const outFiles = Array.from(files).filter((file) =>
 		file.name.endsWith(".out"),
 	);
+	if (!outFiles.length) return;
+	if (outFiles.length === 1) {
+		const { reference, query } = getOutGenomeNames(outFiles[0].name);
+		fileOrderMode = "chain";
+		selectedGenomes = [reference, query];
+		updateChainDiv();
+		return;
+	}
 
 	//detecte le all vs all
 	const genomes = extractAllGenomes(outFiles.map((file) => file.name));
 	const expectedFileCount = genomes.length * (genomes.length - 1);
 
-	if (outFiles.length === expectedFileCount) {
-		// Mode all vs all
-		fileOrderMode = "allvsall";
-		console.log("All vs All mode detected with genomes: ", genomes);
+	if (manualOrder || outFiles.length === expectedFileCount) {
+		fileOrderMode = manualOrder ? "manual" : "allvsall";
 		//affiche un message pour selectionner les genomes dans l'ordre souhaité :
 		const allvsAllMessage = document.createElement("div");
 		allvsAllMessage.textContent =
@@ -1861,9 +1958,7 @@ export function updateFileList(inputElement) {
 		fileListDiv.style.border = "1px solid #ccc";
 		fileListDiv.style.padding = "5px";
 
-		//append à la fin de l'element inputElement
-		inputElement.parentNode.appendChild(allvsAllMessage);
-		inputElement.parentNode.appendChild(fileListDiv);
+		selectionContainer.append(allvsAllMessage, fileListDiv);
 
 		populateGenomeList(genomes, fileListDiv);
 	} else {
