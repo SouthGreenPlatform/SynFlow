@@ -42,6 +42,12 @@ In the Docker command, you need to add a CONFIG_FILE_PATH environment variable u
 docker run -d --name synflow -p 8080:80 -v  $(pwd)/config.json:/data/config.json -e CONFIG_FILE_PATH=/data/config.json -e SNAKEMAKE_CORES=4 ghcr.io/southgreenplatform/synflow:latest
 ```
 
+**Updating the interface**
+
+Deploy the frontend assets from the same revision, including the `.mjs` modules. Misnamed `.out` support requires the updated `src/js/form.js`, `src/js/process.js` and `src/js/out-import.mjs`; updating only the parser does not enable filename correction.
+
+For Docker deployments, use an image containing the updated code and recreate the container with your existing configuration and data volumes. Restarting a container based on an older image does not install the new frontend. After deployment, reload the browser without cache. If filename correction is still missing, check the JavaScript files actually served by the site.
+
 **Support**
 
 If you encounter issues, feel free to open an [Issue on GitHub](https://github.com/SouthGreenPlatform/SynFlow/issues).

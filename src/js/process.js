@@ -3,7 +3,7 @@ import { drawChromosomes, drawStackedChromosomes, drawCorrespondenceBands, reset
 import { generateBandTypeFilters, createSlider, createLengthChart, updateBandsVisibility, showControlPanel, invalidateBandVisibilityIndex } from './legend.js';
 import { Spinner } from './spin.js';
 import { fileOrderMode, fileUploadMode, hideForm, setSelectedGenomes } from './form.js';
-import { logActivity, sendMetric } from './main.js';
+import { logActivity, sendMetric, showNotification } from './main.js';
 import { splitSyriLine } from './out-import.mjs';
 
 export let refGenome; // Définir globalement
