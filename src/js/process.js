@@ -4,6 +4,7 @@ import { generateBandTypeFilters, createSlider, createLengthChart, updateBandsVi
 import { Spinner } from './spin.js';
 import { fileOrderMode, fileUploadMode, hideForm, setSelectedGenomes } from './form.js';
 import { logActivity, sendMetric } from './main.js';
+import { splitSyriLine } from './out-import.mjs';
 
 export let refGenome; // Définir globalement
 export let queryGenome; // Définir globalement
@@ -1280,10 +1281,8 @@ function readChromosomeLengthsFromBandFile(file) {
         let buffer = '';
 
         const processLine = (line) => {
-            if (!line) return;
-            line = line.replace(/\r$/, '');
-            const parts = line.split('\t');
-            if (parts.length < 8) return;
+            const parts = splitSyriLine(line);
+            if (!parts || parts.length < 8) return;
 
             const refChromosome = parts[0];
             const queryChromosome = parts[5];
@@ -1421,7 +1420,7 @@ function reorderFileList(fileListElement, orderedFileNames, fileType) {
                 const chainDiv = document.querySelector('#selected-chain');
                 chainDiv.innerHTML = `<b>Selected chain :</b> <br>${newOrder.join(' &rarr; ')}`;
                 document.querySelector('#submit-existing').click();
-            }else if(fileOrderMode === 'allvsall') {
+            }else if(fileOrderMode === 'allvsall' || fileOrderMode === 'manual') {
                 const chainDiv = document.querySelector('#selected-chain');
                 chainDiv.innerHTML = `<b>Selected chain :</b> <br>${newOrder.join(' &rarr; ')}`;
                 document.querySelector('#submit-local').click();
@@ -1530,8 +1529,7 @@ function calculateGlobalMaxChromosomeLengths(genomeData) {
 
 function parseSyriData(data) {
     const lines = Array.isArray(data) ? data : data.split('\n');
-    const parsedData = lines.map(line => {
-        const parts = line.split('\t');
+    const parsedData = lines.map(splitSyriLine).filter(Boolean).map(parts => {
         return {
             refChr: parts[0],
             refStart: +parts[1],
