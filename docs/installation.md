@@ -54,6 +54,8 @@ For Docker deployments, use an image containing the updated code and recreate th
 
 The existing Apache installation serves <https://dev-visusnp.southgreen.fr/synflow/> directly from `/opt/projects/VisuSNP/htdocs/synflow` (canonical path `/opt/www/VisuSNP/htdocs/synflow`). This is a Git checkout of `main`, not a Docker installation. Frontend deployment requires no package installation, Node service, container, or Apache restart. The independent Docker and Pages workflows remain unchanged.
 
+GitHub-hosted runners must be allowed to reach `montmedy.cirad.fr` (`195.221.175.11`) on TCP port `22`. Arrange this access with the CIRAD network administrators before relying on automatic deployment. The official GitHub Actions source ranges are published in the `actions` field of <https://api.github.com/meta> and change over time; an allowlist must be maintained rather than opening SSH to all addresses. A connection timeout from GitHub can be an upstream network restriction even when SSH works from an administrator's workstation and the server has no local firewall rules. Do not disable SSH host-key verification or modify Apache to work around that restriction.
+
 ### One-time administrator setup
 
 Install `scripts/deploy-montmedy.sh` as `/usr/local/libexec/synflow-deploy`, owned by root with mode `0755`. Keep this installed helper outside the checkout: deployed repository content must not be able to replace the SSH forced command. Install reviewed helper updates explicitly; pulling the repository does not update the installed helper. The host needs Bash, Git and `flock`; the SSH user `summo` needs write access to the existing checkout and its Git metadata, not deployment-time sudo.
