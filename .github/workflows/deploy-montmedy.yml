@@ -1,0 +1,86 @@
+name: Deploy montmedy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run native tests
+        run: node --test
+      - name: Run Linux deployment integration tests
+        run: node --test scripts/check-deploy-montmedy.mjs
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: montmedy
+      url: ${{ vars.MONTMEDY_URL }}
+    concurrency:
+      group: synflow-montmedy
+      cancel-in-progress: false
+    steps:
+      - name: Checkout requested revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy exact revision and verify public assets
+        shell: bash
+        env:
+          MONTMEDY_SSH_KEY: ${{ secrets.MONTMEDY_SSH_KEY }}
+          MONTMEDY_HOST: ${{ vars.MONTMEDY_HOST }}
+          MONTMEDY_USER: ${{ vars.MONTMEDY_USER }}
+          MONTMEDY_KNOWN_HOSTS: ${{ vars.MONTMEDY_KNOWN_HOSTS }}
+          MONTMEDY_URL: ${{ vars.MONTMEDY_URL }}
+        run: |
+          set -euo pipefail
+          : "${MONTMEDY_SSH_KEY:?Missing deployment key}"
+          : "${MONTMEDY_HOST:?Missing deployment host}"
+          : "${MONTMEDY_USER:?Missing deployment user}"
+          : "${MONTMEDY_KNOWN_HOSTS:?Missing pinned host key}"
+          : "${MONTMEDY_URL:?Missing public URL}"
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          umask 077
+          deploy_tmp=$(mktemp -d "${RUNNER_TEMP}/synflow-deploy.XXXXXXXX")
+          trap 'rm -rf -- "$deploy_tmp"' EXIT
+          printf '%s\n' "$MONTMEDY_SSH_KEY" > "$deploy_tmp/key"
+          printf '%s\n' "$MONTMEDY_KNOWN_HOSTS" > "$deploy_tmp/known_hosts"
+          unset MONTMEDY_SSH_KEY
+          ssh -F /dev/null -T \
+            -i "$deploy_tmp/key" \
+            -o IdentityAgent=none \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$deploy_tmp/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 \
+            -o ForwardAgent=no \
+            -o ClearAllForwardings=yes \
+            -l "$MONTMEDY_USER" \
+            -- "$MONTMEDY_HOST" "deploy $GITHUB_SHA"
+          for asset in index.html src/js/form.js src/js/process.js src/js/out-import.mjs; do
+            curl --fail --silent --show-error --location --max-time 30 \
+              "${MONTMEDY_URL%/}/${asset}?commit=${GITHUB_SHA}" \
+              --output "$deploy_tmp/asset"
+            cmp -- "$asset" "$deploy_tmp/asset"
+            printf 'Verified public bytes: %s\n' "$asset"
+          done
