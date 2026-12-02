@@ -1,0 +1,41 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+    - when: never
+
+stages:
+  - verify
+  - deploy
+
+variables:
+  GIT_DEPTH: "0"
+
+verify:
+  stage: verify
+  image: node:22-bookworm
+  timeout: 15 minutes
+  script:
+    - node --test
+    - node --test scripts/check-deploy-montmedy.mjs
+
+deploy-and-publish:
+  stage: deploy
+  needs:
+    - verify
+  tags:
+    - synflow-deploy-montmedy
+  resource_group: synflow-montmedy
+  interruptible: false
+  timeout: 15 minutes
+  environment:
+    name: montmedy
+    deployment_tier: development
+    url: https://dev-visusnp.southgreen.fr/synflow/
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+    - when: never
+  script:
+    - bash scripts/gitlab-deploy.sh

@@ -191,6 +191,29 @@ test('refuses divergent main without losing a clean local commit', (t) => {
     assert.equal(git(f.checkout, 'status', '--porcelain'), '');
 });
 
+test('refuses clean main ahead of source without losing its commit or ignored data', (t) => {
+    const f = fixture(t);
+    writeFileSync(join(f.checkout, 'local.txt'), 'local committed data\n');
+    git(f.checkout, 'add', 'local.txt');
+    git(f.checkout, 'commit', '-m', 'Local-only commit ahead of source');
+    const localSha = git(f.checkout, 'rev-parse', 'HEAD');
+    mkdirSync(join(f.checkout, 'bank'));
+    const data = Buffer.from([0, 1, 255, 10]);
+    writeFileSync(join(f.checkout, 'bank', 'sample.dat'), data);
+    assert.equal(git(f.checkout, 'status', '--porcelain'), '');
+    assert.equal(git(f.checkout, 'merge-base', localSha, f.initial), f.initial);
+    assert.notEqual(localSha, f.initial);
+    expectRefused(f.deploy(`deploy ${f.initial}`));
+    assertUnchanged(f, localSha);
+    assert.equal(git(f.checkout, 'symbolic-ref', '--short', 'HEAD'), 'main');
+    assert.equal(git(f.checkout, 'show', 'HEAD:local.txt'), 'local committed data');
+    assert.equal(readFileSync(join(f.checkout, 'local.txt'), 'utf8'), 'local committed data\n');
+    assert.deepEqual(readFileSync(join(f.checkout, 'bank', 'sample.dat')), data);
+    assert.equal(git(f.checkout, 'status', '--porcelain'), '');
+    assert.equal(git(f.source, 'rev-parse', 'HEAD'), f.initial);
+    assert.equal(git(f.remote, 'rev-parse', 'refs/heads/main'), f.initial);
+});
+
 test('refuses non-main and detached checkouts', (t) => {
     const f = fixture(t);
     const sha = f.publish();

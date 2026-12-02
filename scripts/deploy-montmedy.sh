@@ -48,4 +48,6 @@ branch=$("${git_command[@]}" symbolic-ref --quiet --short HEAD) || fail 'checkou
 fetched_sha=$("${git_command[@]}" rev-parse --verify FETCH_HEAD)
 [[ $fetched_sha == "$requested_sha" ]] || fail 'requested SHA does not match fetched main.'
 "${git_command[@]}" merge --ff-only --no-edit --no-overwrite-ignore "$requested_sha"
-printf 'Deployed HEAD: %s\n' "$("${git_command[@]}" rev-parse --verify HEAD)"
+deployed_sha=$("${git_command[@]}" rev-parse --verify HEAD)
+[[ $deployed_sha == "$requested_sha" ]] || fail 'actual HEAD does not match requested SHA; local commits were preserved.'
+printf 'Deployed HEAD: %s\n' "$deployed_sha"

@@ -11,6 +11,12 @@ A more descriptive documention of SynFlow is available [https://synflow.readthed
 
 A Snakemake workflow to detect synteny blocks and identify chromosomal rearrangements [https://gitlab.cirad.fr/agap/cluster/snakemake/synflow](https://gitlab.cirad.fr/agap/cluster/snakemake/synflow)
 
+## Source and deployment
+
+The canonical source is the **private** [DataViz GitLab project](https://gitlab.cirad.fr/agap/bioinformatics/dataviz/SynFlow). GitLab CI verifies changes, deploys protected `main` to the native Apache installation on montmedy, then publishes the **same commit** to [public GitHub `main`](https://github.com/SouthGreenPlatform/SynFlow). Anything merged into `main`, including its reachable history, becomes public; private branches and tags are not published.
+
+Publication is one-way through ordinary fast-forward pushes, not repository mirroring or force pushes. GitHub-only divergence requires manual reconciliation in GitLab. Existing Docker and Pages workflows remain unchanged. See [installation and operator setup](docs/installation.md) for Docker, the three separate SSH key roles, GitLab runner/variables, manual protected-main pipelines and safe failure handling.
+
 ## Features
 - Use precomputed datasets or run your own analysis  
 - Chain multiple genome comparisons for comprehensive analysis  
